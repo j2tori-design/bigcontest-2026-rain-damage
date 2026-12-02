@@ -1,0 +1,17 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy pytest
+      # 대회 데이터가 없는 CI에서는 규칙 테스트만 돌고 데이터 테스트는 건너뛴다
+      - run: pytest tests -rs

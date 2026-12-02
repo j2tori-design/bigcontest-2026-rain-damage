@@ -10,3 +10,5 @@ data/
 
 __pycache__/
 .ipynb_checkpoints/
+!requirements*.txt
+.pytest_cache/

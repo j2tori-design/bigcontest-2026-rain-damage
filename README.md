@@ -23,6 +23,57 @@
 
 **결론:** 같은 비에도 춘천은 **발길이 끊기는 '유입 차단형'**, 강남은 **사람은 오는데 지갑이 닫히는 '소비 위축형'** 상권이다. 그래서 처방도 달라야 한다.
 
+## 데이터 리니지와 품질 체크
+
+```mermaid
+flowchart LR
+    subgraph S["원천"]
+        C2["카드 데이터2<br/>약 181만 행<br/>cp949 · 마스킹"]
+        C1["카드 데이터1<br/>약 104만 행 · 시간대"]
+        W["ASOS 일·시간"]
+        M["지하철 승하차"]
+    end
+    subgraph T["정제 (02 · 01)"]
+        CD["card_daily<br/>격자 완성 · 마스킹=NaN<br/>업종 범위 · reliable"]
+        CS["card_slot<br/>법인 분리"]
+        WD["weather_daily<br/>적설 복원 · 이벤트 기준"]
+    end
+    subgraph P["패널 (03)"]
+        PD["panel_daily<br/>grain: 일 × 지역 × 업종"]
+        PS["panel_slot<br/>+ 시간대"]
+    end
+    subgraph K["지표 (04 · 05 · 10 · 11)"]
+        N["순손실률"]
+        X["발길 감소 몫"]
+        Y["지급률"]
+    end
+    C2 --> CD --> PD
+    C1 --> CS --> PS
+    W --> WD --> PD
+    WD --> PS
+    PD --> N --> Y
+    PD --> X
+    M --> X
+```
+
+| 문서 | 내용 |
+|---|---|
+| [`docs/data_dictionary.md`](docs/data_dictionary.md) | 패널 grain·키·측정값·차원 컬럼, 원천별 단위·갱신 주기, 업종 범위, 정제 규칙 위치 |
+| [`docs/metric_definitions.md`](docs/metric_definitions.md) | 호우일·순손실률·발길 감소 몫·지급률 등 10개 지표의 정의·산출식·기준값·검증·민감도, 정의가 바뀌면 영향받는 지표 |
+
+**품질 체크** (`tests/`)
+
+| 종류 | 확인하는 것 | 실행 |
+|---|---|---|
+| 규칙 테스트 12개 (합성 데이터) | 마스킹된 날은 0이 아닌 결측, 고객 세분 합계 = 전체, 법인만 있는 시간대는 개인 매출 결측, 연령 공백 정규화, 모르는 지역은 실패, 30mm 경계 포함, 지역을 넘지 않는 lag, 적설 0.2cm 기준, 시간 적설심으로 신적설 복원, 달력 플래그, 업종 범위 | CI에서 push마다 |
+| 데이터 테스트 9개 (대회 데이터 필요) | 키 유일성, 184일 격자 완전성, 마스킹 = 결측, reliable 업종의 관측일 ≥ 90%, 고객 세분 합계 보존, **원천 → 패널 지역·일 매출 합계 보존**, 기상 결합, 보고서 호우일 수(춘천 18 · 강남 15) 고정 | 로컬에서만 |
+
+```bash
+pip install -r requirements-dev.txt
+pytest tests                                   # 데이터가 없으면 데이터 테스트는 건너뜀
+BIGCON_ROOT=<data/processed가 있는 폴더> pytest tests/test_data_quality.py
+```
+
 ---
 
 ## 1. 문제 정의
@@ -192,6 +243,8 @@ flowchart LR
 | `outputs/figures/`, `outputs/figures_slide/` | 분석용·발표용 그림 F1~F14 |
 | `presentation/` | 결과보고서(PDF·PPTX), LLM 활용 설명자료, 발표자료 생성 스크립트 `build_deck.py` |
 | `설명자료/` | 상세 해설서, 쉬운 설명, 심사 예상 질문 |
+| `docs/` | 데이터 사전, 지표 정의서 |
+| `tests/` | 규칙 테스트(합성 데이터, CI)·데이터 테스트(로컬) |
 
 > **데이터는 포함하지 않았습니다.** 신한카드·SK텔레콤 데이터는 대회 제공 자료로 재배포가 금지되어 있어 원본·가공본(`data/`)과 결과 CSV를 모두 제외했습니다. 집계된 결과 그림과 보고서만 공개합니다.
 
@@ -200,6 +253,7 @@ flowchart LR
 프로젝트 루트에서 순서대로 실행합니다. 대회 제공 데이터를 `data/` 아래에 두어야 합니다.
 
 ```bash
+pip install -r requirements.txt
 python src/01_fetch_weather.py          # KMA_API_KEY 필요 (개발용: --source openmeteo)
 python src/02_build_card_panel.py
 python src/03_build_panel.py
@@ -217,7 +271,7 @@ python src/13_count_threshold_sensitivity.py  # (점검) 분석 대상 업종 �
 python presentation/build_deck.py       # 발표자료 PPT
 ```
 
-필요 패키지: pandas, numpy, statsmodels, scikit-learn, matplotlib, seaborn
+필요 패키지: `requirements.txt` (발표자료 생성에는 python-pptx 추가)
 
 ### 정제 규칙
 
